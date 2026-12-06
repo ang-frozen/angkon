@@ -56,34 +56,60 @@ const PLACES = [
   { id: 'qatar', name: 'Qatar', country: 'Qatar', lat: 25.29, lon: 51.53, zoom: 2.2, travel: true, from: 'tampere',
     epithet: 'Side trip · 2026',
     intro: 'A side trip from the ICIP 2026 conference in Tampere.' },
-  { id: 'island', name: 'Island of Research', country: 'Bay of Bengal (invented)', lat: 10.5, lon: 87.3, zoom: 12, isle: true,
+  { id: 'island', name: 'Island of Research', country: 'Bay of Bengal (invented)', lat: 10.5, lon: 87.3, zoom: 15, isle: true,
     epithet: 'Where the published papers live',
-    intro: 'An invented island in the Bay of Bengal. Every published paper has its own site here: zoom in and pick one, or fly the drone over and land beside it.' },
+    intro: 'An invented island in the Bay of Bengal. Every published paper has its own site here, and four rivers running from Lake Synapse divide it into districts by research area: Cortex Heights, Radiance Bay, Echo Valley and Rotor Works. Zoom in and pick one, or fly the drone over and land beside it.' },
 ];
 
 // The island's outline and one site per published paper: [tag, short name, theme, x, y] with x, y in island units.
 const ISLE = { lat: 10.5, lon: 87.3, a: 3.0, b: 2.0 };
+// The island is divided into districts, one per research area, by four rivers that run from a lake to the sea.
+// nx, ny: where the district's name sits, in island units.
+const DISTRICTS = {
+  cortex:   { name: 'Cortex Heights', about: 'Brain signals', color: 0x2f6fd0, nx: -.04, ny: 1.08 },
+  radiance: { name: 'Radiance Bay', about: 'Medical imaging', color: 0x1f9d8f, nx: .98, ny: .42 },
+  echo:     { name: 'Echo Valley', about: 'Speech, muscle and sign', color: 0xb0338a, nx: -.66, ny: -.52 },
+  rotor:    { name: 'Rotor Works', about: 'Robotics and embedded systems', color: 0xd08a00, nx: .08, ny: -1.02 },
+};
+const LAKE = { x: 0, y: .12 }, RIVERS = [40, 135, 245, 318];      // river bearings from the lake, in degrees
 const PAPERS = [
-  ['J1', 'DecodeMI-Net', 'Brain–computer interfaces', -.22, .5],
-  ['C2', 'Sleep staging', 'Sleep EEG', .25, .5],
-  ['C1', 'Low-dose CT', 'Medical imaging', .62, .12],
-  ['C9', 'Retinal OCT', 'Medical imaging', .5, -.3],
-  ['C8', 'EMG gestures', 'Biosignals', -.62, .12],
-  ['C3', 'N2N2N speech', 'Speech enhancement', -.52, -.3],
-  ['C4', 'WnD-UNET speech', 'Speech enhancement', -.2, -.55],
-  ['C7', 'Sign language', 'Assistive technology', -.3, .08],
-  ['C10', 'Dengue drone', 'Robotics', .2, -.52],
-  ['C6', 'VOIS+ intercom', 'Embedded systems', .32, .1],
-  ['C5', 'Vehicle-to-grid', 'Power systems', .1, -.2],
+  ['J1', 'DecodeMI-Net', 'Brain–computer interfaces', 'cortex', -.24, .54],
+  ['C2', 'Sleep staging', 'Sleep EEG', 'cortex', .22, .58],
+  ['C1', 'Low-dose CT', 'Low-dose CT', 'radiance', .66, .1],
+  ['C9', 'Retinal OCT', 'Retinal OCT', 'radiance', .86, -.14],
+  ['C8', 'EMG gestures', 'Muscle signals', 'echo', -.78, .22],
+  ['C7', 'Sign language', 'Sign language', 'echo', -.48, .05],
+  ['C3', 'N2N2N speech', 'Speech enhancement', 'echo', -.86, -.1],
+  ['C4', 'WnD-UNET speech', 'Speech enhancement', 'echo', -.58, -.28],
+  ['C6', 'VOIS+ intercom', 'Embedded systems', 'rotor', .14, -.3],
+  ['C5', 'Vehicle-to-grid', 'Power systems', 'rotor', -.06, -.62],
+  ['C10', 'Dengue drone', 'Aerial robotics', 'rotor', .34, -.74],
 ];
-for (const [tag, name, theme, x, y] of PAPERS) {
-  PLACES.push({ id: `paper-${tag}`, paper: tag, site: true, minor: true, name: `${tag} · ${name}`, country: 'Island of Research',
-    lat: ISLE.lat + y * ISLE.b * .8, lon: ISLE.lon + x * ISLE.a * .8, zoom: 16, epithet: theme, intro: '' });
+const isleLL = (x, y) => [ISLE.lat + y * ISLE.b * .8, ISLE.lon + x * ISLE.a * .8];
+for (const [tag, name, theme, district, x, y] of PAPERS) {
+  const [lat, lon] = isleLL(x, y);
+  PLACES.push({ id: `paper-${tag}`, paper: tag, site: true, minor: true, name: `${tag} · ${name}`, country: 'Island of Research', district,
+    lat, lon, zoom: 16, epithet: `${DISTRICTS[district].name} · ${theme}`, intro: '' });
+}
+const isleCoast = t => 1 + .15 * Math.sin(3 * t + 1) + .09 * Math.sin(5 * t + .3) + .045 * Math.sin(9 * t + 2);
+// The lake and the rivers, as [lon, lat, ...] lines that wander a little on their way to the coast.
+function isleWaters() {
+  const rivers = RIVERS.map((deg, n) => {
+    const a = deg * Math.PI / 180, r = [];
+    for (let d = .06; d < 2.2; d += .03) {
+      const w = Math.sin(d * 7 + n * 2) * .05 * Math.min(1, d * 3), x = LAKE.x + Math.cos(a) * d - Math.sin(a) * w, y = LAKE.y + Math.sin(a) * d + Math.cos(a) * w;
+      const [lat, lon] = isleLL(x, y); r.push(lon, lat);
+      if (Math.hypot(x, y) * .8 > isleCoast(Math.atan2(y, x)) + .06) break;
+    }
+    return r;
+  });
+  const [lat, lon] = isleLL(LAKE.x, LAKE.y);
+  return { rivers, lake: { lat, lon, rx: .3, ry: .17 } };
 }
 function isleRing() {
   const r = [];
   for (let i = 0; i <= 96; i++) {
-    const t = i / 96 * Math.PI * 2, k = 1 + .15 * Math.sin(3 * t + 1) + .09 * Math.sin(5 * t + .3) + .045 * Math.sin(9 * t + 2);
+    const t = i / 96 * Math.PI * 2, k = isleCoast(t);
     r.push(+(ISLE.lon + Math.cos(t) * ISLE.a * k).toFixed(3), +(ISLE.lat + Math.sin(t) * ISLE.b * k).toFixed(3));
   }
   return r;
@@ -191,6 +217,7 @@ function buildPaper(p) {
   const src = document.getElementById(p.paper), frag = document.createDocumentFragment();
   const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; frag.append(e); return e; };
   add('p', 'coords', `Island of Research · ${p.epithet}`);
+  add('p', 'epithet', `${DISTRICTS[p.district].name}: ${DISTRICTS[p.district].about.toLowerCase()}`);
   add('h2', '', p.name);
   add('div', 'paper-stage').dataset.paper = p.paper;            // room for an animation of this paper
   const ul = add('ul', 'pubs'), c = src.cloneNode(true);
@@ -220,6 +247,11 @@ function buildPanel(p) {
   if (trips.length) {
     const row = add('p', 'trips', 'Side trips from here: ');
     for (const q of trips) { const b = document.createElement('button'); b.className = 'locate'; b.dataset.go = q.id; b.textContent = q.name; row.append(b, ' '); }
+  }
+  if (p.isle) for (const [key, d] of Object.entries(DISTRICTS)) {   // the districts, each with its papers
+    const row = add('p', 'trips district-row'); row.style.setProperty('--c', '#' + d.color.toString(16).padStart(6, '0'));
+    const b = document.createElement('b'); b.textContent = d.name; row.append(b, ` · ${d.about} `);
+    for (const q of PLACES.filter(q => q.district === key)) { const btn = document.createElement('button'); btn.className = 'locate'; btn.dataset.go = q.id; btn.textContent = q.paper; btn.title = q.name; row.append(btn, ' '); }
   }
   groups.forEach((g, i) => {
     let box;
@@ -381,6 +413,14 @@ function paintMask(data, W, H, box, isle) {
     g.beginPath();
     for (let i = 0; i < isle.length; i += 2) i ? g.lineTo(X(isle[i]), Y(isle[i + 1])) : g.moveTo(X(isle[i]), Y(isle[i + 1]));
     g.closePath(); g.fillStyle = '#00f'; g.fill();
+    // its lake and rivers are water again, widening toward the sea
+    const { rivers, lake } = isleWaters();
+    g.globalCompositeOperation = 'source-over'; g.strokeStyle = g.fillStyle = 'rgb(0,150,0)'; g.lineCap = 'round';
+    for (const r of rivers) for (let i = 2; i < r.length; i += 2) {
+      g.lineWidth = Math.max(1.3, (.05 + .11 * i / r.length) * degPx);
+      g.beginPath(); g.moveTo(X(r[i - 2]), Y(r[i - 1])); g.lineTo(X(r[i]), Y(r[i + 1])); g.stroke();
+    }
+    g.beginPath(); g.ellipse(X(lake.lon), Y(lake.lat), X(lake.lon + lake.rx) - X(lake.lon), Y(lake.lat - lake.ry) - Y(lake.lat), 0, 0, Math.PI * 2); g.fill();
   }
   return cv;
 }
@@ -559,9 +599,18 @@ async function startGlobe() {
     label.className = `pin-label${p.home ? ' home' : ''}${p.minor ? ' minor' : ''}${p.site ? ' site' : ''}`;
     label.textContent = p.site ? p.paper : short(p); label.dataset.go = p.id;
     if (p.site) { const more = document.createElement('span'); more.textContent = p.name.slice(p.paper.length); label.append(more); label.title = p.name; }
+    if (p.district) label.style.setProperty('--c', '#' + DISTRICTS[p.district].color.toString(16).padStart(6, '0'));
     labelsEl.append(label);
     beacons.push({ p, grp, head, pulse, mat, pulseMat, label, vec: llToVec(p.lat, p.lon), phase: Math.random() });
   }
+
+  /* ---------- the island's districts: an outline and a name for each ---------- */
+  const districts = Object.values(DISTRICTS).map(d => {
+    const label = document.createElement('div'); label.className = 'district-label off'; label.style.setProperty('--c', '#' + d.color.toString(16).padStart(6, '0'));
+    label.innerHTML = `<b>${d.name}</b><span>${d.about}</span>`; labelsEl.append(label);
+    const [lat, lon] = isleLL(d.nx, d.ny);
+    return { d, label, vec: llToVec(lat, lon, 1.0008) };
+  });
 
   /* ---------- routes from home ---------- */
   const routes = [];
@@ -639,7 +688,7 @@ async function startGlobe() {
   const Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(4), -rad(52 + 90), 0));
   const view = { zoom: .55 };
   const game = { on: false, blend: 0, v: 0, yaw: 0, alt: .05, lift: 1, mode: 'air', zone: 1, hub: 0, rpm: 0, target: null,
-                 visited: new Set(), time: 0, started: false, finished: false, hits: 0, close: 0, score: 0, storm: 0, samples: 0 };
+                 visited: new Set(), time: 0, started: false, finished: false, hits: 0, close: 0, score: 0, storm: 0, samples: 0, studies: 0, rejected: 0 };
   const mouse = { down: false, boost: false, x: 0, y: 0 };
   const hubs = [llToVec(HOME.lat, HOME.lon), llToVec(ISLE.lat, ISLE.lon)];   // areas where flight closes in
   const TOTAL = PLACES.filter(p => !p.site).length;
@@ -799,7 +848,7 @@ async function startGlobe() {
   const hudLand = $('#hud-land'), hudSound = $('#hud-sound');
   const toast = $('#toast'), toastName = $('#toast-name'), toastText = $('#toast-text'), toastMore = $('#toast-more'), done = $('#done');
   const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-  const POINTS = { place: 100, site: 50, shave: 250, storm: 150, hit: -100 };
+  const POINTS = { place: 100, site: 50, shave: 250, storm: 150, hit: -100, item: 50, step: 100, study: 500, extra: 25, reject: -150 };
   const CRUISE = .2, BOOST = .52, CAPTURE = rad(.85), LAND = rad(2.4);
 
   function showToast(name, text, place, ms = 4200) {
@@ -847,7 +896,8 @@ async function startGlobe() {
       game.finished = true; $('#done-title').textContent = `All ${TOTAL} places visited`;
       let record = game.hits ? `${game.hits} brush${game.hits > 1 ? 'es' : ''} with traffic` : (game.close ? `no collisions, ${game.close} close shave${game.close > 1 ? 's' : ''}` : 'a clean flight through the traffic');
       let best = 0; try { best = +localStorage.getItem('best-score') || 0; if (game.score > best) localStorage.setItem('best-score', game.score); } catch { /* private mode */ }
-      if (game.samples) record += `, ${game.samples} sample${game.samples > 1 ? 's' : ''} collected`;
+      if (game.studies) record += `, ${game.studies} ${game.studies > 1 ? 'studies' : 'study'} published`;
+      if (game.rejected) record += `, ${game.rejected} rejection${game.rejected > 1 ? 's' : ''} from Reviewer 2`;
       $('#done-text').textContent = `Score ${game.score.toLocaleString('en')}${game.score > best ? (best ? ', a new best' : '') : ` (best ${best.toLocaleString('en')})`}. Flight time ${fmtTime(game.time)}, ${record}. Every place has a story in the profile below.`;
       done.hidden = false;
     }
@@ -1059,32 +1109,63 @@ async function startGlobe() {
   })();
 
 
-  /* ---------- samples: biomedical things hanging over the sea, each at its own height, to fly through for points ---------- */
+  /* ---------- research plan: each study is a run of steps, and each step is something to collect over the sea ---------- */
   const samples = (() => {
-    const list = [], group = new THREE.Group(), u = new THREE.Vector3(), inv = new THREE.Quaternion(), ax = new THREE.Vector3(), mark = $('#alti-pick');
+    const list = [], group = new THREE.Group(), u = new THREE.Vector3(), inv = new THREE.Quaternion(), ax = new THREE.Vector3(), v = new THREE.Vector3(), mark = $('#alti-pick');
+    const card = $('#mission'), elTitle = $('#mission-title'), elDots = $('#mission-dots'), elStep = $('#mission-step'), elNeed = $('#mission-need'), elArrow = $('#mission-arrow'), elDist = $('#mission-dist');
     group.visible = false; globe.add(group);
     const paint = (hex, glow = .3) => new THREE.MeshStandardMaterial({ color: hex, roughness: .4, metalness: .1, emissive: hex, emissiveIntensity: glow });
-    const red = paint(0xd9363e), dark = paint(0xa3222a), white = paint(0xf4f6f8, .08), teal = paint(0x1f9d8f), blue = paint(0x2f6fd0), amber = paint(0xe0a100);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0x1f9d8f, transparent: true, opacity: .3, depthWrite: false });
-    const beamGeo = new THREE.CylinderGeometry(.0035, .0035, 1, 6).rotateX(Math.PI / 2).translate(0, 0, .5);
+    const red = paint(0xd9363e), dark = paint(0xa3222a), white = paint(0xf4f6f8, .08), teal = paint(0x1f9d8f), blue = paint(0x2f6fd0), amber = paint(0xe0a100),
+      pink = paint(0xe58aa5), grey = paint(0xaab4c0, .12), slate = paint(0x33404f, .1), green = paint(0x2f9e55);
     const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m; };
+    const grp = (...parts) => { const g = new THREE.Group(); g.add(...parts); return g; };
     const heartGeo = (() => {
       const s = new THREE.Shape(); s.moveTo(0, .25);
       s.bezierCurveTo(0, .25, -.05, 0, -.25, 0); s.bezierCurveTo(-.55, 0, -.55, .35, -.55, .35); s.bezierCurveTo(-.55, .55, -.35, .77, 0, .95);
       s.bezierCurveTo(.35, .77, .55, .55, .55, .35); s.bezierCurveTo(.55, .35, .55, 0, .25, 0); s.bezierCurveTo(.1, 0, 0, .25, 0, .25);
       return new THREE.ExtrudeGeometry(s, { depth: .2, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 3 }).translate(0, -.48, -.1).rotateZ(Math.PI);
     })();
-    const KINDS = [                                             // each model is built standing along +Y
-      { name: 'Red blood cell', pts: 50, make() { const g = new THREE.Group(); g.add(mesh(new THREE.TorusGeometry(.3, .17, 12, 24), red), mesh(new THREE.CylinderGeometry(.3, .3, .14, 20).rotateX(Math.PI / 2), dark)); g.rotation.y = .6; return g; } },
-      { name: 'Capsule', pts: 75, make() { const g = new THREE.Group();
-          g.add(mesh(new THREE.SphereGeometry(.2, 16, 12), teal, 0, .24), mesh(new THREE.CylinderGeometry(.2, .2, .24, 16), teal, 0, .12),
-                mesh(new THREE.CylinderGeometry(.2, .2, .24, 16), white, 0, -.12), mesh(new THREE.SphereGeometry(.2, 16, 12), white, 0, -.24));
-          g.rotation.z = .6; return g; } },
-      { name: 'DNA strand', pts: 100, make() { const g = new THREE.Group(), ball = new THREE.SphereGeometry(.075, 10, 8), rung = new THREE.BoxGeometry(.46, .028, .028);
+    const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = mesh(new THREE.SphereGeometry(r, 16, 12), mat, x, y, z); m.scale.set(sx, sy, sz); return m; };
+    const KINDS = {                                             // each model is built standing along +Y
+      brain: { name: 'EEG recording', make() {                 // a small monitor showing a brain-wave trace, the same on both faces
+          const ys = [0, .02, -.03, .05, -.02, .16, -.2, .1, -.04, .03, -.02, .06, -.05, 0], pts = ys.map((y, i) => new THREE.Vector3(-.29 + i * .58 / (ys.length - 1), y, 0));
+          const wave = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, .022, 6);
+          return grp(mesh(new THREE.BoxGeometry(.78, .56, .06), white), mesh(new THREE.BoxGeometry(.68, .46, .08), slate), mesh(wave, pink, 0, 0, .05), mesh(wave, pink, 0, 0, -.05),
+            mesh(new THREE.CylinderGeometry(.03, .03, .14, 8), white, 0, -.35), mesh(new THREE.BoxGeometry(.3, .03, .16), white, 0, -.42));
+        } },
+      scan: { name: 'CT scan', make: () => grp(mesh(new THREE.TorusGeometry(.33, .13, 12, 28), grey), mesh(new THREE.BoxGeometry(.16, .05, .8), slate, 0, -.08, 0), ball(.09, blue, 0, .02, 0)) },
+      heart: { name: 'ECG recording', make: () => grp(mesh(heartGeo, red)) },
+      dna: { name: 'DNA sample', make() { const g = new THREE.Group(), b = new THREE.SphereGeometry(.075, 10, 8), rung = new THREE.BoxGeometry(.46, .028, .028);
           for (let i = 0; i < 10; i++) { const y = (i - 4.5) * .115, a = i * .62, r = mesh(rung, white, 0, y); r.rotation.y = -a;
-            g.add(r, mesh(ball, blue, Math.cos(a) * .25, y, Math.sin(a) * .25), mesh(ball, amber, -Math.cos(a) * .25, y, -Math.sin(a) * .25)); }
+            g.add(r, mesh(b, blue, Math.cos(a) * .25, y, Math.sin(a) * .25), mesh(b, amber, -Math.cos(a) * .25, y, -Math.sin(a) * .25)); }
           return g; } },
-      { name: 'Heart', pts: 150, make() { const g = new THREE.Group(); g.add(mesh(heartGeo, red)); return g; } },
+      cell: { name: 'Blood sample', make() { const g = grp(mesh(new THREE.TorusGeometry(.3, .17, 12, 24), red), mesh(new THREE.CylinderGeometry(.3, .3, .14, 20).rotateX(Math.PI / 2), dark)); g.rotation.y = .6; return g; } },
+      filter: { name: 'Filter', make: () => grp(mesh(new THREE.ConeGeometry(.36, .44, 20, 1, true).rotateX(Math.PI), teal, 0, .12), mesh(new THREE.CylinderGeometry(.06, .06, .3, 10), teal, 0, -.24), mesh(new THREE.TorusGeometry(.36, .035, 8, 24).rotateX(Math.PI / 2), white, 0, .34)) },
+      label: { name: 'Label', make() { const g = grp(mesh(new THREE.BoxGeometry(.6, .34, .07), amber), mesh(new THREE.BoxGeometry(.3, .04, .08), white, .06, .05), mesh(new THREE.BoxGeometry(.3, .04, .08), white, .06, -.06), ball(.05, slate, -.2, 0, 0)); g.rotation.z = .35; return g; } },
+      layer: { name: 'Network layer', make() { const g = new THREE.Group();
+          for (const y of [-.3, 0, .3]) g.add(ball(.11, blue, -.22, y, 0)); for (const y of [-.15, .15]) g.add(ball(.11, amber, .22, y, 0));
+          for (const y0 of [-.3, 0, .3]) for (const y1 of [-.15, .15]) { const link = mesh(new THREE.CylinderGeometry(.012, .012, Math.hypot(.44, y1 - y0), 5), white, 0, (y0 + y1) / 2); link.rotation.z = Math.PI / 2 + Math.atan2(y1 - y0, .44); g.add(link); }
+          return g; } },
+      target: { name: 'Test set', make: () => grp(mesh(new THREE.TorusGeometry(.34, .06, 10, 28), green), mesh(new THREE.TorusGeometry(.19, .05, 10, 24), white), ball(.08, green, 0, 0, 0)) },
+      paper: { name: 'Manuscript', make() { const g = grp(mesh(new THREE.BoxGeometry(.46, .6, .04), white)); for (let i = 0; i < 4; i++) g.add(mesh(new THREE.BoxGeometry(i ? .32 : .2, .035, .05), i ? slate : red, i ? 0 : -.06, .18 - i * .11)); g.rotation.z = -.2; return g; } },
+    };
+    const STUDIES = [
+      { title: 'Sleep staging from EEG', kind: 'brain', steps: ['Record EEG from sleepers', 'Filter out the noise', 'Label the sleep stages', 'Test on people it has never seen'] },
+      { title: 'Low-dose CT denoising', kind: 'scan', steps: ['Collect low-dose CT scans', 'Normalise the scans', 'Estimate the noise in each', 'Measure image quality on new scans'] },
+      { title: 'Heart rhythm from ECG', kind: 'heart', steps: ['Record ECG from patients', 'Remove the baseline drift', 'Mark the arrhythmias', 'Test at a new hospital'] },
+      { title: 'Genetic markers of disease', kind: 'dna', steps: ['Sequence DNA samples', 'Clean and align the reads', 'Match them with diagnoses', 'Replicate in a new cohort'] },
+      { title: 'Counting blood cells', kind: 'cell', steps: ['Collect blood smears', 'Correct the staining', 'Outline every cell', 'Check against a lab count'] },
+    ];
+    // the plan every study follows: [what to do, what to collect, how many a sound study needs, how many are out there]
+    const plan = st => [[st.steps[0], st.kind, 5, 8], [st.steps[1], 'filter', 2, 3], [st.steps[2], 'label', 2, 3], ['Train the deep-learning model', 'layer', 3, 4], [st.steps[3], 'target', 1, 1]];
+    const PAPER = 5;                                            // the manuscript is always out there: collecting it submits the study as it stands
+    // what Reviewer 2 says about each kind of shortcut: [warning when you move on early, verdict when you submit]
+    const REVIEW = [
+      n => [`You have collected only ${n} sample${n === 1 ? '' : 's'}. Reviewer 2 will reject your paper.`, `Reviewer 2: “n = ${n}? This is an anecdote, not a study.”`],
+      n => [n ? 'The data is only half cleaned. Reviewer 2 has sharp eyes.' : 'Raw, unfiltered data? Reviewer 2 will love that.', 'Reviewer 2: “The signals are full of noise. Did anyone look at the data?”'],
+      n => [n ? 'Half the data is unlabelled. Reviewer 2 will ask about it.' : 'No labels at all? Bold. Reviewer 2 will ask what the model learned from.', 'Reviewer 2: “Who labelled this, and were they awake?”'],
+      n => [n ? 'The model is barely trained. Reviewer 2 can tell.' : 'No model? Reviewer 2 will wonder what the paper is about.', n ? 'Reviewer 2: “The model is underfitting. Please train it properly.”' : 'Reviewer 2: “There is no model in this paper.”'],
+      () => ['No test? Reviewer 2 lives for this.', 'Reviewer 2: “Evaluated on the training set. Reject.”'],
     ];
     const toLL = c => { let lon = Math.atan2(c.z, -c.x) / Math.PI * 180 - 180; if (lon < -180) lon += 360; return [Math.asin(clamp(c.y, -1, 1)) / Math.PI * 180, lon]; };
     const onLand = (lat, lon) => {                              // even-odd test against the coastline rings
@@ -1096,38 +1177,86 @@ async function startGlobe() {
       return inside;
     };
     const atSea = c => { const [lat, lon] = toLL(c); return Math.abs(lat) < 66 && Math.abs(lon) < 176 && [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]].every(([a, b]) => !onLand(lat + a, lon + b)); };
-    const spots = PLACES.filter(p => !p.site).map(p => llToVec(p.lat, p.lon));
-    function seed() {
-      group.clear(); list.length = 0;
-      for (let i = 0, tries = 0; i < 26 && tries < 3000; tries++) {
-        const base = spots[Math.floor(Math.random() * spots.length)];
-        ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).cross(base).normalize();
-        const c = base.clone().applyAxisAngle(ax, .07 + Math.random() * .45);
-        if (!atSea(c) || hubs.some(h => h.angleTo(c) < .2) || list.some(o => o.c.angleTo(c) < .06)) continue;
-        const kind = KINDS[i % KINDS.length], g = new THREE.Group(), body = new THREE.Group(), model = kind.make(), beam = new THREE.Mesh(beamGeo, beamMat);
-        model.rotation.x += Math.PI / 2; body.add(model); g.add(body, beam); g.quaternion.setFromUnitVectors(AZ, c); group.add(g);
-        list.push({ c, g, body, beam, kind, alt: .04 + Math.random() * .15, phase: Math.random() * 6 }); i++;
+    let study = 0, stepNo = 0, steps = [], counts = [];
+    function spawn(kind, n, stage) {                            // put n of them over open water within reach of the drone
+      inv.copy(Q).invert(); u.copy(AZ).applyQuaternion(inv);
+      for (let made = 0, tries = 0; made < n && tries < 5000; tries++) {
+        ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).cross(u).normalize();
+        const c = u.clone().applyAxisAngle(ax, .08 + Math.random() * (.26 + tries * .0005));
+        if (!atSea(c) || hubs.some(h => h.angleTo(c) < .12) || list.some(o => o.c.angleTo(c) < .05)) continue;
+        const g = new THREE.Group(), body = new THREE.Group(), model = KINDS[kind].make();
+        model.rotation.x += Math.PI / 2; body.add(model); g.add(body); g.quaternion.setFromUnitVectors(AZ, c); group.add(g);
+        list.push({ c, g, body, kind, stage, alt: .04 + Math.random() * .15, phase: Math.random() * 6 }); made++;
       }
+    }
+    const lay = k => { if (k < steps.length) spawn(steps[k][1], steps[k][3], k); };
+    const clearStage = k => { for (let i = list.length - 1; i >= 0; i--) if (list[i].stage === k) { group.remove(list[i].g); list.splice(i, 1); } };
+    function show() {
+      const st = STUDIES[study % STUDIES.length];
+      elTitle.textContent = `Study ${study + 1} · ${st.title}`;
+      elDots.replaceChildren(...[...steps, 0].map((_, i) => { const d = document.createElement('i'); d.className = i < stepNo ? (counts[i] < steps[i][2] ? 'short' : 'done') : i === stepNo ? 'now' : ''; return d; }));
+      if (stepNo === PAPER) { elStep.textContent = '6. Write it up and publish'; elNeed.textContent = 'Manuscript 0 / 1'; return; }
+      const [text, kind, need] = steps[stepNo];
+      elStep.textContent = `${stepNo + 1}. ${text}`;
+      elNeed.textContent = `${KINDS[kind].name}${need > 1 ? 's' : ''} ${counts[stepNo]} / ${need}`;
+    }
+    function begin() {
+      while (list.length) group.remove(list.pop().g);
+      steps = plan(STUDIES[study % STUDIES.length]); counts = steps.map(() => 0); stepNo = 0;
+      lay(0); lay(1); spawn('paper', 1, PAPER); show();
+    }
+    function moveOn() { clearStage(stepNo); stepNo++; lay(stepNo + 1); }
+    function submit() {
+      const title = STUDIES[study % STUDIES.length].title, flaw = steps.findIndex((st, i) => counts[i] < st[2]);
+      if (flaw < 0) {
+        const extra = (counts[0] - steps[0][2]) * POINTS.extra; addScore(POINTS.study + extra); game.studies++; study++;
+        sound.chime([523, 659, 784, 1047, 1319]);
+        showToast(`Accepted! · +${POINTS.study + extra}`, `Reviewer 2 could not find a single flaw in “${title}”${extra ? `, and liked the extra data (+${extra})` : ''}. Next study: ${STUDIES[study % STUDIES.length].title}.`, null, 5200);
+      } else {
+        addScore(POINTS.reject); game.rejected++; sound.chime([196, 147, 98], 'sawtooth');
+        stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake'); setTimeout(() => stage.classList.remove('shake'), 700);
+        showToast(`Rejected · ${POINTS.reject}`, `${REVIEW[flaw](counts[flaw])[1]} Revise and resubmit: the study starts again.`, null, 5600);
+      }
+      begin();
+    }
+    function collect(a) {
+      if (a.stage === PAPER) return submit();
+      const name = KINDS[a.kind].name; let note = null;
+      if (a.stage > stepNo) {                                   // skipped ahead
+        if (counts[stepNo] < steps[stepNo][2]) note = REVIEW[stepNo](counts[stepNo])[0]; else addScore(POINTS.step);
+        moveOn();
+      }
+      counts[stepNo]++; game.samples++; addScore(POINTS.item);
+      const [text, , need, out] = steps[stepNo], n = counts[stepNo];
+      if (note) { sound.chime([330, 262], 'triangle'); showToast('Cutting corners?', note, null, 4600); }
+      else if (n === need && n < out && stepNo === 0) { sound.chime([784, 1175, 1568]); showToast(`Enough samples · +${POINTS.item}`, `${n} will satisfy Reviewer 2. More data earns a bonus, or move on to the filters.`, null, 3600); }
+      else if (n < need || (stepNo === 0 && n < out)) { sound.chime([784, 1175]); showToast(`${name} · +${POINTS.item}`, n < need ? `${n} of ${need} for this step.` : `${n} collected: a bigger dataset.`, null, 1600); }
+      if ((stepNo > 0 && n >= need) || n >= out) {              // this step is finished: on to the next
+        addScore(POINTS.step); moveOn();
+        if (!note) { sound.chime([784, 1175, 1568]); showToast(`Step done · +${POINTS.step}`, `${text}: finished. Next: ${stepNo === PAPER ? 'submit the manuscript' : steps[stepNo][0].toLowerCase()}.`, null, 3200); }
+      }
+      show();
     }
     return {
       list, toLL,
-      start() { seed(); group.visible = true; game.samples = 0; },
-      stop() { group.visible = false; mark.hidden = true; },
+      start() { study = 0; game.samples = 0; game.studies = 0; game.rejected = 0; group.visible = true; card.hidden = false; begin(); },
+      stop() { group.visible = false; mark.hidden = true; card.hidden = true; },
       step(dt, z) {
         inv.copy(Q).invert(); u.copy(AZ).applyQuaternion(inv);
-        const mine = game.alt * game.lift, now = performance.now() / 1000; let nearest = null, nearAng = .35 * z;
-        for (let i = list.length - 1; i >= 0; i--) {
-          const a = list[i], ang = a.c.angleTo(u), h = a.alt * z;
-          a.body.position.z = 1 + h + Math.sin(now * 2 + a.phase) * .004 * z; a.body.scale.setScalar(.034 * z); a.body.rotation.z += dt * 1.3;
-          a.beam.position.z = 1; a.beam.scale.set(z, z, h);
-          if (ang < nearAng) { nearAng = ang; nearest = a; }
-          if (game.mode === 'air' && ang < .04 * z && Math.abs(a.alt - mine) < .03) {
-            group.remove(a.g); list.splice(i, 1); game.samples++; addScore(a.kind.pts); sound.chime([784, 1175, 1568]);
-            showToast(`${a.kind.name} · +${a.kind.pts}`, 'Sample collected.', null, 1700);
-          }
+        const mine = game.alt * game.lift, now = performance.now() / 1000; let nearest = null, nearAng = 9, hit = null;
+        for (const a of list) {
+          const ang = a.c.angleTo(u);
+          a.body.position.z = 1 + a.alt * z + Math.sin(now * 2 + a.phase) * .003 * z; a.body.scale.setScalar(.024 * z); a.body.rotation.z += dt * 1.3;
+          if (a.stage === stepNo && ang < nearAng) { nearAng = ang; nearest = a; }
+          if (game.mode === 'air' && ang < .034 * z && Math.abs(a.alt - mine) < .03) hit = a;
         }
-        mark.hidden = !nearest;
-        if (nearest) { mark.style.bottom = `${((clamp(nearest.alt, .022, .2) - .022) / .178 * 100).toFixed(1)}%`; mark.classList.toggle('level', Math.abs(nearest.alt - mine) < .03); }
+        if (hit) { group.remove(hit.g); list.splice(list.indexOf(hit), 1); collect(hit); return; }
+        mark.hidden = !nearest || nearAng > .35 * z;
+        if (nearest) {
+          mark.style.bottom = `${((clamp(nearest.alt, .022, .2) - .022) / .178 * 100).toFixed(1)}%`; mark.classList.toggle('level', Math.abs(nearest.alt - mine) < .03);
+          v.copy(nearest.c).applyQuaternion(Q); elArrow.style.transform = `rotate(${Math.atan2(v.x, v.y)}rad)`;
+          const km = nearAng * 6371; elDist.textContent = `${(km < 300 ? Math.round(km) : Math.round(km / 10) * 10).toLocaleString('en')} km · ${Math.round(nearest.alt * 400) * 5} m up`;
+        }
       },
     };
   })();
@@ -1250,6 +1379,15 @@ async function startGlobe() {
       mg.fillStyle = hexCss(game.visited.has(b.p.id) ? T.visited : (b.p.remote ? T.remote : b.p.travel ? T.travel : T.accent));
       mg.beginPath(); mg.arc(x, y, kind === 'world' ? 5 : 7, 0, Math.PI * 2); mg.fill();
     }
+    if (kind === 'island') {                                     // rivers, lake and district names
+      const { rivers, lake } = isleWaters();
+      mg.strokeStyle = mg.fillStyle = hexCss(T.ocean); mg.lineWidth = 4; mg.lineCap = 'round';
+      for (const r of rivers) { mg.beginPath(); for (let i = 0; i < r.length; i += 2) i ? mg.lineTo(X(r[i]), Y(r[i + 1])) : mg.moveTo(X(r[i]), Y(r[i + 1])); mg.stroke(); }
+      mg.beginPath(); mg.ellipse(X(lake.lon), Y(lake.lat), X(lake.lon + lake.rx) - X(lake.lon), Y(lake.lat - lake.ry) - Y(lake.lat), 0, 0, Math.PI * 2); mg.fill();
+      mg.font = '600 15px "IBM Plex Sans", sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
+      for (const d of Object.values(DISTRICTS)) { const [lat, lon] = isleLL(d.nx, d.ny); mg.fillStyle = hexCss(d.color); mg.fillText(d.name, X(lon), Y(lat)); }
+      mg.textBaseline = 'alphabetic';
+    }
     mg.fillStyle = hexCss(T.travel);
     for (const a of samples.list) {                              // samples still to collect
       const [slat, slon] = samples.toLL(a.c), x = X(slon), y = Y(slat);
@@ -1355,6 +1493,14 @@ async function startGlobe() {
       const on = facing && tmp.z < 1 && Math.abs(tmp.x) < 1.2 && Math.abs(tmp.y) < 1.2;
       b.label.classList.toggle('off', !on);
       if (on) b.label.style.transform = `translate(${((tmp.x * .5 + .5) * W).toFixed(1)}px, ${((-tmp.y * .5 + .5) * H).toFixed(1)}px)`;
+    }
+    for (const k of districts) {
+      tmp.copy(k.vec).applyQuaternion(Q);
+      const facing = deep && isFacing(tmp);
+      tmp.project(camera);
+      const on = facing && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
+      k.label.classList.toggle('off', !on);
+      if (on) k.label.style.transform = `translate(${((tmp.x * .5 + .5) * W).toFixed(1)}px, ${((-tmp.y * .5 + .5) * H).toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
 

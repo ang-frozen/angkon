@@ -59,12 +59,14 @@
     <p class="roles">
       M.Sc. Candidate, EEE, BUET<br>
       Lecturer, CSE, United International University<br>
-      Adjunct Lecturer, CSE, BRAC University
+      Adjunct Lecturer, CSE, BRAC University<br>
+      Guest Lecturer, EEE, Southeast University
     </p>
     <div class="cta">
       <button class="btn primary" id="start-tour">Take the tour</button>
       <button class="btn" id="start-fly">Fly the drone</button>
     </div>
+    <p class="no-copy">You are not allowed to copy-paste this website! You can <a href="mailto:angkon.deb18@gmail.com">email me</a>, though!</p>
     <div class="ports">
       <p class="eyebrow">Places</p>
       <div class="chips" id="chips"></div>
@@ -115,7 +117,8 @@
       <button class="btn small" id="hud-exit">Exit</button>
     </div>
     <div class="minimap card"><canvas id="minimap" width="480" height="240"></canvas><span id="minimap-label">World</span></div>
-    <p class="hud-help" id="hud-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly · <kbd>Space</kbd> boost · <kbd>Q</kbd><kbd>E</kbd> altitude · <kbd>L</kbd> land / take off<br>Mouse: hold to fly toward the cursor · right button boosts · wheel changes altitude<br>Aeroplanes cross your path · turn or change altitude to give way · storms are slow and rough: climb over them<br>Fly through the samples floating over the sea to score · match their height</p>
+    <p class="hud-help" id="hud-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly · <kbd>Space</kbd> boost · <kbd>Q</kbd><kbd>E</kbd> altitude · <kbd>L</kbd> land / take off<br>Mouse: hold to fly toward the cursor · right button boosts · wheel changes altitude<br>Aeroplanes cross your path · turn or change altitude to give way · storms are slow and rough: climb over them<br>Follow the research plan: fly through each item over the sea, at its height · the manuscript submits the study, ready or not</p>
+    <div class="mission card" id="mission" hidden><p class="mission-title" id="mission-title"></p><div class="mission-dots" id="mission-dots"></div><p class="mission-step" id="mission-step"></p><p class="mission-need"><b id="mission-need"></b><span><i class="arrow" id="mission-arrow">↑</i> <span id="mission-dist"></span></span></p></div>
     <div class="alti card" id="alti" title="Altitude. Aeroplanes on the right (red: at your level), the nearest sample on the left (bright: at your level)."><span>Alt</span><div class="alti-bar" id="alti-bar"><em id="alti-cloud" hidden></em><i id="alti-fill"></i><s id="alti-pick" hidden>◆</s><u hidden>✈</u><u hidden>✈</u><u hidden>✈</u></div><b id="alti-val">100 m</b></div>
     <div class="storm-note" id="storm" role="status">Storm · climb above 300 m or fly out</div>
     <div class="traffic" id="traffic" role="status">Traffic close · give way</div>

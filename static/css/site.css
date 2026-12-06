@@ -121,6 +121,13 @@ body.flying #globe { cursor: default; touch-action: none; }
 .pin-label.site:hover span, .pin-label.site.active span { display: inline; }
 .stage.deep .pin-label[data-go='island']:not(:hover) { opacity: 0; pointer-events: none; }
 .stage:not(.deep) .pin-label.site:not(.active) { opacity: 0; pointer-events: none; }
+.district-label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; white-space: nowrap; line-height: 1; transition: opacity .25s; will-change: transform; text-shadow: 0 0 4px var(--surface), 0 0 4px var(--surface), 0 0 8px var(--surface); }
+.district-label b { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--c); }
+.district-label span { display: none; }
+[data-theme="dark"] .district-label b { color: color-mix(in srgb, var(--c) 55%, white); }
+.pin-label.site { border-color: var(--c, var(--line)); border-width: 1.5px; }
+.district-label.off { opacity: 0; }
+.district-row b { color: var(--c); }
 .chip.isle { border-color: var(--accent); color: var(--accent-ink); }
 .chip.isle:hover, .chip.isle.active { color: var(--on-accent); }
 .chip.travel { border-style: dashed; }
@@ -248,7 +255,20 @@ body.flying .panel { z-index: 9; top: 76px; max-height: calc(100% - 100px); }
 #hud-score.drop { animation: score-drop .5s ease-out; }
 @keyframes score-pop { 30% { transform: scale(1.5); } }
 @keyframes score-drop { 30% { transform: scale(1.3); color: #d9363e; } }
-@media (max-width: 1420px) { .minimap, .alti { top: 78px; } }
+.mission { position: absolute; left: 18px; top: 196px; width: 310px; padding: 11px 14px 12px; border-radius: 14px; pointer-events: none !important; }
+.mission[hidden] { display: none; }
+.mission p { margin: 0; }
+.mission-title { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.mission-dots { display: flex; gap: 5px; margin: 8px 0; }
+.mission-dots i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+.mission-dots i.done { background: var(--teal); }
+.mission-dots i.now { background: var(--accent); }
+.mission-dots i.short { background: #d9363e; }
+.mission-step { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--ink); }
+.mission-need { display: flex; flex-direction: column; gap: 2px; margin-top: 5px !important; font-size: 13px; color: var(--muted); }
+.mission-need b { font-family: var(--mono); font-weight: 500; color: var(--accent-ink); }
+.mission-need .arrow { display: inline-block; font-style: normal; font-weight: 700; color: var(--teal); }
+@media (max-width: 1420px) { .minimap, .alti { top: 78px; } .mission { top: 258px; } }
 .minimap canvas { width: 100%; height: auto; border-radius: 9px; display: block; }
 .minimap span { position: absolute; left: 14px; top: 12px; font-family: var(--mono); font-size: 11px; line-height: 1; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); background: var(--glass); padding: 3px 6px; border-radius: 5px; }
 .toast .btn { display: block; margin: 8px auto 0; }
@@ -403,6 +423,8 @@ h3.sub { margin: 30px 0 4px; font-family: var(--display); font-weight: 600; font
 .skills dd { margin: 0; color: var(--muted); }
 .contact-links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .fine { margin-top: 30px; font-size: 13px; color: var(--muted); }
+.no-copy { margin: 10px 0 2px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+.no-copy a { color: var(--accent-ink); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) and (min-width: 861px) {
@@ -446,6 +468,10 @@ h3.sub { margin: 30px 0 4px; font-family: var(--display); font-weight: 600; font
   .minimap { left: 8px; top: 108px; width: 170px; padding: 4px; }
   .alti { right: 8px; top: 108px; width: 60px; padding: 7px 6px; gap: 5px; }
   .alti-bar { height: 84px; }
+  .mission { left: 8px; top: 216px; width: 200px; padding: 7px 9px 8px; }
+  .mission-step { font-size: 13px; }
+  .mission-need { font-size: 11px; flex-direction: column; gap: 2px; }
+  .mission-title { font-size: 9.5px; }
   .hud-top { width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; gap: 6px 12px; border-radius: 18px; white-space: normal; }
   body.flying .panel { top: auto; max-height: 62%; }
   .themes { grid-template-columns: 1fr; }
