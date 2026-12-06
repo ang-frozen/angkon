@@ -23,6 +23,7 @@
 <header class="topbar" id="topbar">
   <a class="brand" href="#atlas">Angkon Deb</a>
   <nav class="topnav" id="topnav">
+    <button class="nav-fly" id="nav-fly">Fly the drone</button>
     <a href="#atlas">Globe</a>
     <a href="#about">About</a>
     <a href="#education">Education</a>
@@ -103,7 +104,9 @@
 
   <!-- free-flight game -->
   <div class="hud" id="hud" hidden>
+    <div class="rain" id="rain"></div>
     <div class="hud-top card">
+      <span class="hud-item"><b id="hud-score">0</b> pts</span>
       <span class="hud-item"><b id="hud-count">0 / 17</b> places</span>
       <span class="hud-item"><b id="hud-time">0:00</b></span>
       <span class="hud-item next"><span class="arrow" id="hud-arrow">↑</span> <b id="hud-next">Dhaka</b></span>
@@ -112,7 +115,10 @@
       <button class="btn small" id="hud-exit">Exit</button>
     </div>
     <div class="minimap card"><canvas id="minimap" width="480" height="240"></canvas><span id="minimap-label">World</span></div>
-    <p class="hud-help" id="hud-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly · <kbd>Space</kbd> boost · <kbd>Q</kbd><kbd>E</kbd> altitude · <kbd>L</kbd> land / take off<br>Mouse: hold to fly toward the cursor · right button boosts · wheel changes altitude</p>
+    <p class="hud-help" id="hud-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly · <kbd>Space</kbd> boost · <kbd>Q</kbd><kbd>E</kbd> altitude · <kbd>L</kbd> land / take off<br>Mouse: hold to fly toward the cursor · right button boosts · wheel changes altitude<br>Aeroplanes cross your path · turn or change altitude to give way · storms are slow and rough: climb over them<br>Fly through the samples floating over the sea to score · match their height</p>
+    <div class="alti card" id="alti" title="Altitude. Aeroplanes on the right (red: at your level), the nearest sample on the left (bright: at your level)."><span>Alt</span><div class="alti-bar" id="alti-bar"><em id="alti-cloud" hidden></em><i id="alti-fill"></i><s id="alti-pick" hidden>◆</s><u hidden>✈</u><u hidden>✈</u><u hidden>✈</u></div><b id="alti-val">100 m</b></div>
+    <div class="storm-note" id="storm" role="status">Storm · climb above 300 m or fly out</div>
+    <div class="traffic" id="traffic" role="status">Traffic close · give way</div>
     <div class="toast card" id="toast"><b id="toast-name"></b><span id="toast-text"></span><button class="btn small" id="toast-more">Details</button></div>
     <div class="stick" id="stick"><div class="stick-knob" id="stick-knob"></div></div>
     <button class="boost" id="boost">Boost</button>

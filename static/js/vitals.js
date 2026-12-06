@@ -5,6 +5,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const root = document.documentElement;
 const css = name => getComputedStyle(root).getPropertyValue(name).trim();
 const bump = (u, w) => Math.exp(-(u / w) * (u / w));
+let pulseFrom = () => ({ x: innerWidth * .5, y: 56 });           // where the scroll trace currently ends, in viewport pixels
 
 /* ---------- ECG scroll trace along the bottom edge of the top bar ---------- */
 const ecg = document.querySelector('#ecg');
@@ -33,6 +34,34 @@ if (ecg) {
   addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask);
   new MutationObserver(ask).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   ask();
+  pulseFrom = () => {
+    const r = ecg.getBoundingClientRect(), max = document.documentElement.scrollHeight - innerHeight, end = (max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0) * r.width;
+    return { x: r.left + end, y: r.top + BASE - AMP * beat((end / BEAT) % 1) };
+  };
+}
+
+/* ---------- the pulse leaves the trace and lands on each section title as an electrode ---------- */
+{
+  const LEAD = '<svg class="tlead" viewBox="0 0 58 22" aria-hidden="true"><path class="lead-trace" pathLength="1" d="M14 13h7l3-3 3 3h3l2 3 4-14 4 17 2-6h4l3-4 3 4h4"/><circle class="lead-ring" cx="7" cy="13" r="5.5"/><circle class="lead-pad" cx="7" cy="13" r="5.5"/><circle class="lead-snap" cx="7" cy="13" r="1.9"/></svg>';
+  const titles = [...document.querySelectorAll('.ledger .sheet > h2')];
+  for (const h of titles) { h.classList.add('wired'); h.insertAdjacentHTML('afterbegin', LEAD); }
+  if (!reduce && 'IntersectionObserver' in window) {
+    const launch = h => {
+      const dot = document.createElement('i'), from = pulseFrom(), t0 = performance.now(), lead = h.querySelector('.tlead');
+      dot.className = 'pulse-fly'; document.body.append(dot);
+      const tick = now => {
+        const u = Math.min(1, (now - t0) / 640), r = lead.getBoundingClientRect(), tx = r.left + r.width * 7 / 58, ty = r.top + r.height * 13 / 22;
+        const x = from.x + (tx - from.x) * u, y = from.y + (ty - from.y) * u * u - Math.sin(Math.PI * u) * 34 * (1 - u);   // a hop off the line, then a fall
+        dot.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${(1 + .5 * Math.sin(Math.PI * u)).toFixed(2)})`;
+        if (u < 1) requestAnimationFrame(tick); else { dot.remove(); h.classList.add('landed'); }
+      };
+      requestAnimationFrame(tick);
+    };
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); setTimeout(launch, 260, e.target); }
+    }, { rootMargin: '-60px 0px -14% 0px', threshold: 1 });
+    titles.forEach(h => io.observe(h));
+  }
 }
 
 /* ---------- each section is revealed by a scan line the first time it comes into view ---------- */

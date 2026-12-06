@@ -448,7 +448,7 @@ async function startGlobe() {
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   } catch (err) {
-    $('#nogl').hidden = false; canvas.style.display = 'none'; $('#start-fly').hidden = true;
+    $('#nogl').hidden = false; canvas.style.display = 'none'; $('#start-fly').hidden = true; $('#nav-fly').hidden = true;
     return;
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -639,7 +639,7 @@ async function startGlobe() {
   const Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(4), -rad(52 + 90), 0));
   const view = { zoom: .55 };
   const game = { on: false, blend: 0, v: 0, yaw: 0, alt: .05, lift: 1, mode: 'air', zone: 1, hub: 0, rpm: 0, target: null,
-                 visited: new Set(), time: 0, started: false, finished: false };
+                 visited: new Set(), time: 0, started: false, finished: false, hits: 0, close: 0, score: 0, storm: 0, samples: 0 };
   const mouse = { down: false, boost: false, x: 0, y: 0 };
   const hubs = [llToVec(HOME.lat, HOME.lon), llToVec(ISLE.lat, ISLE.lon)];   // areas where flight closes in
   const TOTAL = PLACES.filter(p => !p.site).length;
@@ -799,6 +799,7 @@ async function startGlobe() {
   const hudLand = $('#hud-land'), hudSound = $('#hud-sound');
   const toast = $('#toast'), toastName = $('#toast-name'), toastText = $('#toast-text'), toastMore = $('#toast-more'), done = $('#done');
   const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const POINTS = { place: 100, site: 50, shave: 250, storm: 150, hit: -100 };
   const CRUISE = .2, BOOST = .52, CAPTURE = rad(.85), LAND = rad(2.4);
 
   function showToast(name, text, place, ms = 4200) {
@@ -811,7 +812,7 @@ async function startGlobe() {
     hudLand.disabled = m === 'landing' || m === 'takeoff';
   }
   function resetGame() {
-    game.visited.clear(); game.time = 0; game.started = false; game.finished = false; game.v = 0; game.yaw = 0; game.alt = .05; game.lift = 1;
+    game.visited.clear(); game.time = 0; game.started = false; game.finished = false; game.v = 0; game.yaw = 0; game.alt = .05; game.lift = 1; game.hits = game.close = 0; game.score = 0; addScore(0); traffic.clear(); weather.start(); samples.start();
     setMode('air'); done.hidden = true; toast.classList.remove('show'); closePanel(); markActive(null);
     hudCount.textContent = `0 / ${TOTAL}`; hudTime.textContent = '0:00';
     for (const b of beacons) { b.label.classList.remove('visited'); paintBeacon(b); }
@@ -825,19 +826,29 @@ async function startGlobe() {
   }
   function exitGame() {
     game.on = false; keys.clear(); stick.x = stick.y = 0; mouse.down = mouse.boost = false;
-    document.body.classList.remove('flying'); hud.hidden = true; closePanel(); markActive(null); sound.stop();
+    document.body.classList.remove('flying'); hud.hidden = true; closePanel(); markActive(null); sound.stop(); traffic.clear(); weather.stop(); samples.stop();
     for (const b of beacons) { b.label.classList.remove('visited'); paintBeacon(b); }
     view.zoom = 1.6;
     flyTo(HOME.lat, HOME.lon, 1, 1800);
   }
+  const hudScore = $('#hud-score');
+  function addScore(n) {
+    game.score = Math.max(0, game.score + n); hudScore.textContent = game.score.toLocaleString('en');
+    if (!n) return;
+    hudScore.classList.remove('pop', 'drop'); void hudScore.offsetWidth; hudScore.classList.add(n > 0 ? 'pop' : 'drop');
+  }
   function visit(b, quiet) {
+    const pts = b.p.site ? POINTS.site : POINTS.place; addScore(pts);
     game.visited.add(b.p.id); b.label.classList.add('visited'); paintBeacon(b);
     hudCount.textContent = `${counted()} / ${TOTAL}`;
     sound.chime([660, 880, 1320]);
-    if (!quiet) showToast(b.p.name, `${b.p.epithet}. Land here (L) to ${b.p.site ? 'open the paper' : 'read the full record'}.`, b.p);
+    if (!quiet) showToast(`${b.p.name} · +${pts}`, `${b.p.epithet}. Land here (L) to ${b.p.site ? 'open the paper' : 'read the full record'}.`, b.p);
     if (!game.finished && counted() === TOTAL) {
       game.finished = true; $('#done-title').textContent = `All ${TOTAL} places visited`;
-      $('#done-text').textContent = `Flight time ${fmtTime(game.time)}. Every place has a story in the profile below.`;
+      let record = game.hits ? `${game.hits} brush${game.hits > 1 ? 'es' : ''} with traffic` : (game.close ? `no collisions, ${game.close} close shave${game.close > 1 ? 's' : ''}` : 'a clean flight through the traffic');
+      let best = 0; try { best = +localStorage.getItem('best-score') || 0; if (game.score > best) localStorage.setItem('best-score', game.score); } catch { /* private mode */ }
+      if (game.samples) record += `, ${game.samples} sample${game.samples > 1 ? 's' : ''} collected`;
+      $('#done-text').textContent = `Score ${game.score.toLocaleString('en')}${game.score > best ? (best ? ', a new best' : '') : ` (best ${best.toLocaleString('en')})`}. Flight time ${fmtTime(game.time)}, ${record}. Every place has a story in the profile below.`;
       done.hidden = false;
     }
   }
@@ -860,6 +871,7 @@ async function startGlobe() {
   const landOrLift = () => (game.mode === 'landed' ? takeOff() : land());
 
   $('#start-fly').addEventListener('click', enterGame);
+  $('#nav-fly').addEventListener('click', () => { topnav.classList.remove('open'); enterGame(); });
   $('#hud-exit').addEventListener('click', exitGame);
   $('#done-exit').addEventListener('click', exitGame);
   $('#done-again').addEventListener('click', resetGame);
@@ -893,6 +905,233 @@ async function startGlobe() {
     boost.addEventListener('pointerup', off); boost.addEventListener('pointercancel', off);
   }
 
+
+  /* ---------- traffic: aeroplanes cross the drone's path and have to be given way ---------- */
+  const traffic = (() => {
+    const list = [], spare = [], CALL = ['ECG', 'EEG', 'EMG', 'CT', 'MRI', 'OCT'], alertEl = $('#traffic');
+    const u = new THREE.Vector3(), f = new THREE.Vector3(), r = new THREE.Vector3(), n = new THREE.Vector3(), m4 = new THREE.Matrix4(), inv = new THREE.Quaternion();
+    const trailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .2, depthWrite: false });
+    const trailGeo = new THREE.BoxGeometry(.028, 1, .008).translate(0, -.5, 0);
+    const altiFill = $('#alti-fill'), altiVal = $('#alti-val'), altiMarks = [...document.querySelectorAll('#alti-bar u')];
+    const LEVELS = [.07, .1, .13, .16, .19];                  // flight levels, all well clear of the ground
+    const LIVERY = [0x1f9d8f, 0x2f6fd0, 0xe0a100, 0xb0338a, 0xd9363e, 0x6a4fd8];
+    let wait = 6, safe = 0, built = Math.floor(Math.random() * 6);
+    function build() {                                          // nose along +Y, like the drone
+      const g = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); };
+      const paint = hex => new THREE.MeshStandardMaterial({ color: hex, roughness: .45, metalness: .15 });
+      const b = paint(LIVERY[built++ % LIVERY.length]), w = paint(0x2c3a4a), t = paint(0xf6f8fa);   // each aeroplane in its own colours
+      add(new THREE.CylinderGeometry(.09, .09, 1.1, 12), b, 0, 0, 0);
+      add(new THREE.ConeGeometry(.09, .22, 12), t, 0, .66, 0);
+      add(new THREE.BoxGeometry(1.35, .26, .03), w, 0, .05, 0);
+      for (const s of [-1, 1]) add(new THREE.BoxGeometry(.14, .26, .034), b, s * .61, .05, 0);       // wing tips
+      add(new THREE.BoxGeometry(.5, .16, .03), w, 0, -.48, 0);
+      add(new THREE.BoxGeometry(.03, .22, .24), b, 0, -.46, .13);
+      add(new THREE.BoxGeometry(.034, .1, .08), t, 0, -.44, .2);
+      for (const s of [-1, 1]) add(new THREE.CylinderGeometry(.045, .045, .2, 8), t, s * .36, .12, -.05);
+      const trail = new THREE.Mesh(trailGeo, trailMat); trail.position.y = -.6; trail.scale.y = 2.4; g.add(trail);
+      return g;
+    }
+    function spawn(z, zs) {
+      inv.copy(Q).invert(); u.copy(AZ).applyQuaternion(inv); f.copy(AY).applyQuaternion(inv); r.copy(AX).applyQuaternion(inv);
+      const D = .5 * z, th = (Math.random() - .5) * 3.4, speed = (.13 + Math.random() * .12) * zs;
+      const p = u.clone().multiplyScalar(Math.cos(D)).addScaledVector(f, Math.cos(th) * Math.sin(D)).addScaledVector(r, Math.sin(th) * Math.sin(D)).normalize();
+      const lead = clamp(game.v * D / speed * .6, -D * .3, D * .7);       // aim near where the drone is heading, not always straight at it
+      const aim = u.clone().addScaledVector(f, lead + (Math.random() - .5) * .3 * D).addScaledVector(r, (Math.random() - .5) * .3 * D);
+      const d = aim.addScaledVector(p, -p.dot(aim)).normalize();
+      const mesh = spare.pop() || build(); globe.add(mesh);
+      list.push({ p, d, speed, mesh, alt: LEVELS[Math.floor(Math.random() * LEVELS.length)], age: 0, min: 9, last: 9, hit: false, told: false,
+        call: `${CALL[Math.floor(Math.random() * CALL.length)]} ${10 + Math.floor(Math.random() * 890)}` });
+    }
+    function crash(a, zs) {
+      a.hit = true; safe = 2.5; game.hits++;
+      game.v = -Math.abs(game.v) * .6 - .05 * zs;               // knocked back
+      stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake');
+      setTimeout(() => stage.classList.remove('shake'), 700);
+      try { navigator.vibrate?.(160); } catch { /* not allowed */ }
+      sound.chime([150, 95, 60], 'sawtooth');
+      addScore(POINTS.hit);
+      showToast('Watch out, Captain!', `You clipped flight ${a.call}: ${POINTS.hit} points. Turn away or change altitude to give way.`, null, 3400);
+    }
+    function drop(i) { const [a] = list.splice(i, 1); globe.remove(a.mesh); spare.push(a.mesh); }
+    return {
+      list,
+      clear() { while (list.length) drop(0); wait = 6; safe = 0; alertEl.classList.remove('show'); },
+      step(dt, z, zs) {
+        safe = Math.max(0, safe - dt);
+        if (game.mode === 'air' && game.started && !panel.classList.contains('open')) { wait -= dt; if (wait <= 0 && list.length < 3) { spawn(z, zs); wait = 3 + Math.random() * 5; } }
+        inv.copy(Q).invert(); u.copy(AZ).applyQuaternion(inv);
+        trailMat.color.copy(drone.mats.body.color);
+        const rc = .042 * z; let near = false;
+        for (let i = list.length - 1; i >= 0; i--) {
+          const a = list[i]; a.age += dt;
+          n.crossVectors(a.p, a.d).normalize(); a.p.applyAxisAngle(n, a.speed * dt).normalize(); a.d.applyAxisAngle(n, a.speed * dt).normalize();
+          m4.makeBasis(r.crossVectors(a.d, a.p), a.d, a.p); a.mesh.quaternion.setFromRotationMatrix(m4);
+          a.mesh.position.copy(a.p).multiplyScalar(1 + a.alt * z); a.mesh.scale.setScalar(.045 * z);
+          const ang = a.p.angleTo(u), level = Math.abs(a.alt - game.alt) < .035;
+          if (game.mode === 'air' && level) {
+            if (ang < rc * 4.5 && ang < a.last) near = true;
+            if (!a.hit && safe === 0 && ang < rc) crash(a, zs);
+            a.min = Math.min(a.min, ang);
+          }
+          if (!a.hit && !a.told && a.min < rc * 2 && ang > rc * 3) {   // it went by with little to spare
+            a.told = true; game.close++; sound.chime([990, 1320, 1760]); addScore(POINTS.shave);
+            showToast(`Close shave · +${POINTS.shave}`, `Flight ${a.call} went by with metres to spare.`, null, 2200);
+          }
+          a.last = ang;
+          if ((ang > .8 * z && a.age > 4) || a.age > 60) drop(i);
+        }
+        alertEl.classList.toggle('show', near);
+        const pct = v => `${((clamp(v, .022, .2) - .022) / .178 * 100).toFixed(1)}%`, mine = game.alt * game.lift;
+        altiFill.style.height = pct(mine); altiVal.textContent = `${Math.round(mine * 2000 / 5) * 5} m`;
+        altiMarks.forEach((m, i) => {
+          const a = list[i]; m.hidden = !a; if (!a) return;
+          m.style.bottom = pct(a.alt); m.classList.toggle('level', Math.abs(a.alt - game.alt) < .035);
+        });
+      },
+    };
+  })();
+
+  /* ---------- weather: storm cells. Inside one, below the cloud tops, flying is slow and rough ---------- */
+  const weather = (() => {
+    const cells = [], TOP = .15, RADIUS = .085, noteEl = $('#storm'), band = $('#alti-cloud');
+    const soft = (() => {                                       // one soft-edged puff, used for every cloud sprite
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 6, 64, 64, 62);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+    })();
+    const mat = new THREE.SpriteMaterial({ map: soft, color: 0x7f97b3, transparent: true, opacity: .62, depthWrite: false });
+    const core = new THREE.SpriteMaterial({ map: soft, color: 0x44597a, transparent: true, opacity: .5, depthWrite: false });
+    const boltMat = new THREE.LineBasicMaterial({ color: 0xffe27a, transparent: true, opacity: .95 });
+    const u = new THREE.Vector3(), inv = new THREE.Quaternion(), ax = new THREE.Vector3();
+    const group = new THREE.Group(); group.visible = false; globe.add(group);
+    const spots = PLACES.filter(p => !p.site).map(p => llToVec(p.lat, p.lon));
+    let strike = 3, inside = false, spent = 0;
+    function seed() {
+      group.clear(); cells.length = 0;
+      for (let i = 0; i < 4; i++) {
+        let c, tries = 0;
+        do {                                                    // near the routes, but never on top of a place or a hub
+          const base = spots[Math.floor(Math.random() * spots.length)];
+          ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).cross(base).normalize();
+          c = base.clone().applyAxisAngle(ax, .14 + Math.random() * .3);
+        } while (++tries < 40 && (hubs.some(h => h.angleTo(c) < .3) || spots.some(p => p.angleTo(c) < RADIUS * 1.3) || cells.some(o => o.c.angleTo(c) < RADIUS * 2.2)));
+        const g = new THREE.Group();
+        for (let k = 0; k < 6; k++) {
+          const m = new THREE.Sprite(k ? mat : core), a = k * 1.05 + Math.random() * .5, d = k ? RADIUS * (.3 + Math.random() * .3) : 0, s = RADIUS * (k ? .75 + Math.random() * .4 : 1.15);
+          m.position.set(Math.cos(a) * d, Math.sin(a) * d, 1.085 + (k ? Math.random() * .02 : -.008)); m.scale.set(s, s * .6, 1); g.add(m);
+        }
+        const pts = []; for (let k = 0; k <= 6; k++) pts.push(new THREE.Vector3(k && k < 6 ? (Math.random() - .5) * .014 : 0, k && k < 6 ? (Math.random() - .5) * .014 : 0, 1.08 - k * .0132));
+        const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), boltMat); bolt.visible = false; g.add(bolt);
+        g.quaternion.setFromUnitVectors(AZ, c); group.add(g);
+        cells.push({ c, g, bolt, next: 1 + Math.random() * 4, drift: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize() });
+      }
+    }
+    return {
+      cells, RADIUS,
+      start() { seed(); group.visible = true; inside = false; spent = 0; game.storm = 0; },
+      stop() { group.visible = false; game.storm = 0; stage.classList.remove('storm', 'bolt'); noteEl.classList.remove('show'); band.hidden = true; },
+      step(dt) {
+        inv.copy(Q).invert(); u.copy(AZ).applyQuaternion(inv);
+        let k = 0;
+        const night = root.dataset.theme === 'dark'; mat.color.setHex(night ? 0x9db1c9 : 0x7f97b3); core.color.setHex(night ? 0x6f86a6 : 0x44597a);
+        for (const cell of cells) {
+          cell.c.applyAxisAngle(cell.drift, .004 * dt); cell.g.quaternion.setFromUnitVectors(AZ, cell.c); k = Math.max(k, 1 - cell.c.angleTo(u) / RADIUS);
+          cell.next -= dt; cell.bolt.visible = cell.next < .16 && (cell.next > .1 || cell.next < .05);      // a double flicker
+          if (cell.next < 0) cell.next = 1.5 + Math.random() * 4;
+        }
+        const under = k > 0, hit = under && game.alt * game.lift < TOP && game.mode !== 'landed';
+        game.storm += ((hit ? clamp(k * 3, 0, 1) : 0) - game.storm) * (1 - Math.exp(-dt * 3));
+        stage.classList.toggle('storm', game.storm > .15); noteEl.classList.toggle('show', hit); band.hidden = !under;
+        if (hit) {
+          spent += dt; strike -= dt;
+          if (strike <= 0) {                                    // lightning
+            strike = 2 + Math.random() * 4; sound.chime([70, 52, 40], 'sawtooth');
+            stage.classList.remove('bolt'); void stage.offsetWidth; stage.classList.add('bolt');
+          }
+        } else if (inside) {
+          if (spent > 2.5 && !under) { addScore(POINTS.storm); sound.chime([523, 784]); showToast(`Through the storm · +${POINTS.storm}`, 'Rough air behind you. Next time, climb above 300 m to fly over it.', null, 2600); }
+          spent = 0;
+        }
+        inside = hit;
+      },
+    };
+  })();
+
+
+  /* ---------- samples: biomedical things hanging over the sea, each at its own height, to fly through for points ---------- */
+  const samples = (() => {
+    const list = [], group = new THREE.Group(), u = new THREE.Vector3(), inv = new THREE.Quaternion(), ax = new THREE.Vector3(), mark = $('#alti-pick');
+    group.visible = false; globe.add(group);
+    const paint = (hex, glow = .3) => new THREE.MeshStandardMaterial({ color: hex, roughness: .4, metalness: .1, emissive: hex, emissiveIntensity: glow });
+    const red = paint(0xd9363e), dark = paint(0xa3222a), white = paint(0xf4f6f8, .08), teal = paint(0x1f9d8f), blue = paint(0x2f6fd0), amber = paint(0xe0a100);
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0x1f9d8f, transparent: true, opacity: .3, depthWrite: false });
+    const beamGeo = new THREE.CylinderGeometry(.0035, .0035, 1, 6).rotateX(Math.PI / 2).translate(0, 0, .5);
+    const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m; };
+    const heartGeo = (() => {
+      const s = new THREE.Shape(); s.moveTo(0, .25);
+      s.bezierCurveTo(0, .25, -.05, 0, -.25, 0); s.bezierCurveTo(-.55, 0, -.55, .35, -.55, .35); s.bezierCurveTo(-.55, .55, -.35, .77, 0, .95);
+      s.bezierCurveTo(.35, .77, .55, .55, .55, .35); s.bezierCurveTo(.55, .35, .55, 0, .25, 0); s.bezierCurveTo(.1, 0, 0, .25, 0, .25);
+      return new THREE.ExtrudeGeometry(s, { depth: .2, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 3 }).translate(0, -.48, -.1).rotateZ(Math.PI);
+    })();
+    const KINDS = [                                             // each model is built standing along +Y
+      { name: 'Red blood cell', pts: 50, make() { const g = new THREE.Group(); g.add(mesh(new THREE.TorusGeometry(.3, .17, 12, 24), red), mesh(new THREE.CylinderGeometry(.3, .3, .14, 20).rotateX(Math.PI / 2), dark)); g.rotation.y = .6; return g; } },
+      { name: 'Capsule', pts: 75, make() { const g = new THREE.Group();
+          g.add(mesh(new THREE.SphereGeometry(.2, 16, 12), teal, 0, .24), mesh(new THREE.CylinderGeometry(.2, .2, .24, 16), teal, 0, .12),
+                mesh(new THREE.CylinderGeometry(.2, .2, .24, 16), white, 0, -.12), mesh(new THREE.SphereGeometry(.2, 16, 12), white, 0, -.24));
+          g.rotation.z = .6; return g; } },
+      { name: 'DNA strand', pts: 100, make() { const g = new THREE.Group(), ball = new THREE.SphereGeometry(.075, 10, 8), rung = new THREE.BoxGeometry(.46, .028, .028);
+          for (let i = 0; i < 10; i++) { const y = (i - 4.5) * .115, a = i * .62, r = mesh(rung, white, 0, y); r.rotation.y = -a;
+            g.add(r, mesh(ball, blue, Math.cos(a) * .25, y, Math.sin(a) * .25), mesh(ball, amber, -Math.cos(a) * .25, y, -Math.sin(a) * .25)); }
+          return g; } },
+      { name: 'Heart', pts: 150, make() { const g = new THREE.Group(); g.add(mesh(heartGeo, red)); return g; } },
+    ];
+    const toLL = c => { let lon = Math.atan2(c.z, -c.x) / Math.PI * 180 - 180; if (lon < -180) lon += 360; return [Math.asin(clamp(c.y, -1, 1)) / Math.PI * 180, lon]; };
+    const onLand = (lat, lon) => {                              // even-odd test against the coastline rings
+      let inside = false;
+      for (const r of world.land) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const xi = r[i], yi = r[i + 1], xj = r[j], yj = r[j + 1];
+        if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    const atSea = c => { const [lat, lon] = toLL(c); return Math.abs(lat) < 66 && Math.abs(lon) < 176 && [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]].every(([a, b]) => !onLand(lat + a, lon + b)); };
+    const spots = PLACES.filter(p => !p.site).map(p => llToVec(p.lat, p.lon));
+    function seed() {
+      group.clear(); list.length = 0;
+      for (let i = 0, tries = 0; i < 26 && tries < 3000; tries++) {
+        const base = spots[Math.floor(Math.random() * spots.length)];
+        ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).cross(base).normalize();
+        const c = base.clone().applyAxisAngle(ax, .07 + Math.random() * .45);
+        if (!atSea(c) || hubs.some(h => h.angleTo(c) < .2) || list.some(o => o.c.angleTo(c) < .06)) continue;
+        const kind = KINDS[i % KINDS.length], g = new THREE.Group(), body = new THREE.Group(), model = kind.make(), beam = new THREE.Mesh(beamGeo, beamMat);
+        model.rotation.x += Math.PI / 2; body.add(model); g.add(body, beam); g.quaternion.setFromUnitVectors(AZ, c); group.add(g);
+        list.push({ c, g, body, beam, kind, alt: .04 + Math.random() * .15, phase: Math.random() * 6 }); i++;
+      }
+    }
+    return {
+      list, toLL,
+      start() { seed(); group.visible = true; game.samples = 0; },
+      stop() { group.visible = false; mark.hidden = true; },
+      step(dt, z) {
+        inv.copy(Q).invert(); u.copy(AZ).applyQuaternion(inv);
+        const mine = game.alt * game.lift, now = performance.now() / 1000; let nearest = null, nearAng = .35 * z;
+        for (let i = list.length - 1; i >= 0; i--) {
+          const a = list[i], ang = a.c.angleTo(u), h = a.alt * z;
+          a.body.position.z = 1 + h + Math.sin(now * 2 + a.phase) * .004 * z; a.body.scale.setScalar(.034 * z); a.body.rotation.z += dt * 1.3;
+          a.beam.position.z = 1; a.beam.scale.set(z, z, h);
+          if (ang < nearAng) { nearAng = ang; nearest = a; }
+          if (game.mode === 'air' && ang < .04 * z && Math.abs(a.alt - mine) < .03) {
+            group.remove(a.g); list.splice(i, 1); game.samples++; addScore(a.kind.pts); sound.chime([784, 1175, 1568]);
+            showToast(`${a.kind.name} · +${a.kind.pts}`, 'Sample collected.', null, 1700);
+          }
+        }
+        mark.hidden = !nearest;
+        if (nearest) { mark.style.bottom = `${((clamp(nearest.alt, .022, .2) - .022) / .178 * 100).toFixed(1)}%`; mark.classList.toggle('level', Math.abs(nearest.alt - mine) < .03); }
+      },
+    };
+  })();
+
   const tmp = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
   function stepGame(dt) {
     // near home everything shrinks, so the three Bangladesh places are comfortably apart
@@ -919,11 +1158,15 @@ async function startGlobe() {
     if (!game.started && (fwd || turn)) game.started = true;
     if (game.started && !game.finished) { game.time += dt; hudTime.textContent = fmtTime(game.time); }
 
-    const vT = (fwd > 0 ? fwd * (boost ? BOOST : CRUISE) : fwd * CRUISE * .5) * zs;
+    const vT = (fwd > 0 ? fwd * (boost ? BOOST : CRUISE) : fwd * CRUISE * .5) * zs * (1 - .4 * game.storm);
     game.v += (vT - game.v) * (1 - Math.exp(-dt * (game.mode === 'air' ? 2.4 : 5)));
     game.yaw += (turn * 1.5 - game.yaw) * (1 - Math.exp(-dt * 6));
     game.alt = clamp(game.alt + climb * .07 * dt, .022, .2);
     Q.premultiply(qAbout(AZ, game.yaw * dt)).premultiply(qAbout(AX, game.v * dt)).normalize();
+    if (game.storm > .01 && game.mode === 'air') {              // gusts: the nose swings and the drone is pushed sideways
+      const tt = performance.now() / 1000;
+      Q.premultiply(qAbout(AZ, (Math.sin(tt * 2.3) + .6 * Math.sin(tt * 5.1)) * .4 * game.storm * dt)).premultiply(qAbout(AY, Math.sin(tt * 1.3 + 1) * .05 * zs * game.storm * dt)).normalize();
+    }
     speedVis = game.v / (BOOST * zs); yawVis = game.yaw;
 
     if (game.mode === 'landing') {
@@ -961,6 +1204,7 @@ async function startGlobe() {
       hudNext.textContent = `${short(best.b.p)} · ${(km < 300 ? Math.round(km) : Math.round(km / 10) * 10).toLocaleString('en')} km`;
       hudArrow.style.transform = `rotate(${best.dir}rad)`;
     } else { hudNext.textContent = 'All visited'; hudArrow.style.transform = ''; }
+    traffic.step(dt, z, zs); weather.step(dt); samples.step(dt, z);
     drawMini();
   }
 
@@ -1005,6 +1249,25 @@ async function startGlobe() {
       if (x < 0 || x > MW || y < 0 || y > MH || (b.p.site && kind === 'world')) continue;
       mg.fillStyle = hexCss(game.visited.has(b.p.id) ? T.visited : (b.p.remote ? T.remote : b.p.travel ? T.travel : T.accent));
       mg.beginPath(); mg.arc(x, y, kind === 'world' ? 5 : 7, 0, Math.PI * 2); mg.fill();
+    }
+    mg.fillStyle = hexCss(T.travel);
+    for (const a of samples.list) {                              // samples still to collect
+      const [slat, slon] = samples.toLL(a.c), x = X(slon), y = Y(slat);
+      if (x < 0 || x > MW || y < 0 || y > MH) continue;
+      mg.beginPath(); mg.arc(x, y, kind === 'world' ? 2.6 : 5, 0, Math.PI * 2); mg.fill();
+    }
+    for (const cell of weather.cells) {                          // storm cells
+      let clon = Math.atan2(cell.c.z, -cell.c.x) / Math.PI * 180 - 180; if (clon < -180) clon += 360;
+      const x = X(clon), y = Y(Math.asin(clamp(cell.c.y, -1, 1)) / Math.PI * 180), rr = Math.max(5, weather.RADIUS * 180 / Math.PI / (box[2] - box[0]) * MW);
+      if (x < -rr || x > MW + rr || y < -rr || y > MH + rr) continue;
+      mg.fillStyle = 'rgba(95, 120, 155, .55)'; mg.beginPath(); mg.arc(x, y, rr, 0, Math.PI * 2); mg.fill();
+    }
+    for (const a of traffic.list) {                              // radar blips
+      let alon = Math.atan2(a.p.z, -a.p.x) / Math.PI * 180 - 180; if (alon < -180) alon += 360;
+      const x = X(alon), y = Y(Math.asin(clamp(a.p.y, -1, 1)) / Math.PI * 180);
+      if (x < 0 || x > MW || y < 0 || y > MH) continue;
+      mg.fillStyle = hexCss(T.body); mg.strokeStyle = hexCss(T.land); mg.lineWidth = 2;
+      mg.beginPath(); mg.moveTo(x, y - 6); mg.lineTo(x + 6, y); mg.lineTo(x, y + 6); mg.lineTo(x - 6, y); mg.closePath(); mg.stroke(); mg.fill();
     }
     pos.copy(AZ).applyQuaternion(inv.copy(Q).invert());
     const lat = Math.asin(clamp(pos.y, -1, 1)) / Math.PI * 180;
@@ -1052,7 +1315,8 @@ async function startGlobe() {
     const bob = Math.sin(age * 2.1) * scale * .035 * Math.min(1, spin * 2) * lerp(1, game.lift, g);
     drone.group.position.set(0, 0, 1 + alt + bob);
     drone.group.scale.setScalar(scale);
-    drone.group.rotation.set(-clamp(speedVis, -1, 1) * .42, clamp(yawVis * .22, -.5, .5), 0);
+    const gust = game.on ? game.storm : 0;
+    drone.group.rotation.set(-clamp(speedVis, -1, 1) * .42 + Math.sin(age * 17) * .1 * gust, clamp(yawVis * .22, -.5, .5) + Math.sin(age * 13 + 1) * .16 * gust, 0);
     for (const r of drone.rotors) r.rotation.z += dt * (g > .5 ? 4 + 46 * spin : 38) * r.userData.dir * (spin < .02 ? 0 : 1);
     shadow.scale.setScalar(scale * .95);
 
