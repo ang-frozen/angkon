@@ -102,7 +102,7 @@ if (lab) {
     g.clearRect(0, 0, w, h);
     const L = 44, R = 8, T = 8, B = 20, rowH = (h - T - B) / (ORDER.length - 1);
     const X = m => L + (w - L - R) * m / TOTAL, Y = s => T + ORDER.indexOf(s) * rowH;
-    g.font = '11px "JetBrains Mono", monospace'; g.textBaseline = 'middle'; g.fillStyle = muted; g.strokeStyle = line; g.lineWidth = 1;
+    g.font = '11px "IBM Plex Mono", monospace'; g.textBaseline = 'middle'; g.fillStyle = muted; g.strokeStyle = line; g.lineWidth = 1;
     for (const s of ORDER) { g.fillText(s, 6, Y(s)); g.beginPath(); g.moveTo(L, Y(s)); g.lineTo(w - R, Y(s)); g.stroke(); }
     g.textBaseline = 'alphabetic'; g.textAlign = 'center';
     for (let hr = 0; hr * 60 <= TOTAL; hr++) g.fillText(`${hr} h`, X(hr * 60), h - 4);
@@ -125,15 +125,15 @@ if (lab) {
     let y = 0;
     rows.forEach(([name, sub, fn, share, uv], i) => {
       const rh = h * (i === 0 ? .46 : .27), mid = y + rh / 2; y += rh;
-      g.fillStyle = ink; g.font = '600 12px "Space Grotesk", sans-serif'; g.fillText(name, 4, mid - 2);
-      g.fillStyle = muted; g.font = '10.5px "JetBrains Mono", monospace'; g.fillText(sub, 4, mid + 12);
+      g.fillStyle = ink; g.font = '600 12px "IBM Plex Sans", sans-serif'; g.fillText(name, 4, mid - 2);
+      g.fillStyle = muted; g.font = '10.5px "IBM Plex Mono", monospace'; g.fillText(sub, 4, mid + 12);
       g.strokeStyle = i === 0 ? accent : ink; g.lineWidth = i === 0 ? 1.7 : 1.1; g.globalAlpha = i === 0 ? 1 : .75; g.lineJoin = 'round';
       trace(g, tt => fn(stage, tt), L, w, mid, uv, t, secs);
       g.globalAlpha = 1;
     });
     // scale bars
     const px = (w - L) / secs;
-    g.strokeStyle = muted; g.fillStyle = muted; g.lineWidth = 1.5; g.font = '10.5px "JetBrains Mono", monospace';
+    g.strokeStyle = muted; g.fillStyle = muted; g.lineWidth = 1.5; g.font = '10.5px "IBM Plex Mono", monospace';
     g.beginPath(); g.moveTo(w - 14 - px, 14); g.lineTo(w - 14, 14); g.moveTo(w - 14, 14); g.lineTo(w - 14, 14 + 75 / 1.9); g.stroke();
     g.textAlign = 'right'; g.fillText('1 s', w - 20, 11); g.fillText('75 µV', w - 20, 14 + 28); g.textAlign = 'left';
   }

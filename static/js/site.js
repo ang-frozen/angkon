@@ -194,7 +194,7 @@ function buildPaper(p) {
   add('h2', '', p.name);
   add('div', 'paper-stage').dataset.paper = p.paper;            // room for an animation of this paper
   const ul = add('ul', 'pubs'), c = src.cloneNode(true);
-  c.removeAttribute('id'); c.querySelectorAll('.locate, br').forEach(n => n.remove()); ul.append(c);
+  c.removeAttribute('id'); c.querySelectorAll('.locate, .paper-anim, br').forEach(n => n.remove()); ul.append(c);
   const venue = (src.dataset.place || '').split(' ').find(id => id !== 'richardson');
   if (venue) add('button', 'locate', `Fly to ${byId[venue].name}, where it was published`).dataset.go = venue;
   add('button', 'locate', 'All papers on the island').dataset.go = 'island';
@@ -235,7 +235,7 @@ function buildPanel(p) {
     for (const it of g.items) {
       const c = it.cloneNode(true);
       c.removeAttribute('id');
-      c.querySelectorAll('.locate, br').forEach(n => n.remove());
+      c.querySelectorAll('.locate, .paper-anim, br').forEach(n => n.remove());
       if (p.isle && byId[`paper-${it.id}`]) {
         const b = document.createElement('button'); b.className = 'locate'; b.dataset.go = `paper-${it.id}`; b.textContent = 'Go to its site';
         c.querySelector('div').append(document.createElement('br'), b);
